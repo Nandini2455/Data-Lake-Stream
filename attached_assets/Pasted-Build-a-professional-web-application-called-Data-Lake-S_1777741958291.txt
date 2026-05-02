@@ -1,0 +1,80 @@
+Build a professional web application called "Data Lake Schema Explorer".
+
+Purpose:
+The application should allow Business Analysts to easily explore and understand the data model and schema across different layers (Bronze, Silver, etc.) of a data lake.
+
+Inputs:
+
+* database_log.json → contains hierarchical structure (Databases → Schemas → Tables)
+* metadata_log.json → contains table-level metadata (columns, datatype, description, etc.)
+
+Core Features:
+
+1. Hierarchical Tree View (Left Panel):
+
+* Root node: Data Lake
+* Layer level: Bronze and Silver
+* Under each layer: Databases → Schemas → Tables
+* Support expand/collapse functionality
+* Highlight selected table
+
+2. Table Details Panel (Right Panel):
+
+* When a table is clicked, display:
+
+  * Full table path
+  * Description
+  * List of columns (name, datatype, meaning if available)
+
+3. Flexible Metadata Mapping:
+
+* Metadata keys may not exactly match tree paths
+* Implement robust matching logic:
+
+  * Exact match
+  * Match using table name (endsWith)
+  * Fallback using partial match (includes)
+
+4. Data Handling:
+
+* Load data from JSON files
+* Design system so new layers (like Silver) can be added without changing UI logic
+* Keep data transformation modular (use adapter functions if needed)
+
+5. UI/UX Requirements:
+
+* Clean, modern dashboard design
+* Split layout:
+
+  * Left → hierarchy tree
+  * Right → metadata details
+* Smooth expand/collapse interactions
+* Highlight active selection
+* Optional: search/filter in tree
+
+6. Code Requirements:
+
+* Use React (preferred) or clean HTML/JavaScript
+* Modular and well-structured code
+* Separate components:
+
+  * Tree component
+  * Details panel
+  * Data processing logic
+* Add comments for clarity
+
+7. Deployment & Accessibility:
+
+* The app must be deployable and accessible from anywhere via a browser
+* Provide instructions to run and deploy using Replit hosting
+* Ensure JSON files are properly handled in deployed environment
+
+8. Output:
+
+* Fully working application
+* Ready to run locally and deploy
+* Clean and maintainable code
+* Designed as a reusable platform (not just a static demo)
+
+Goal:
+Create a scalable data exploration platform similar to a hierarchy explorer, which can later support additional layers like Silver without major changes.

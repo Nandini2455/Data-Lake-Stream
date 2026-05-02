@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Data Lake Schema Explorer"
+version = "1.0.0"
+id = "artifacts/data-lake-explorer"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22390
+
+[services.development]
+run = "pnpm --filter @workspace/data-lake-explorer run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/data-lake-explorer", "run", "build" ]
+publicDir = "artifacts/data-lake-explorer/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22390"
+BASE_PATH = "/"
