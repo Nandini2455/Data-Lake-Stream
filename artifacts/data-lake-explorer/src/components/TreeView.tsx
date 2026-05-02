@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { ChevronRight, ChevronDown, Database, Table2, Layers, FolderOpen, Folder, HardDrive, Search, X } from "lucide-react";
+import { ChevronRight, ChevronDown, Database, Table2, Layers, FolderOpen, Folder, HardDrive, Search, X, CloudOff } from "lucide-react";
 import { TreeNode, NodeType, filterTree } from "@/lib/dataAdapter";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 interface TreeViewProps {
   root: TreeNode;
   selectedId: string | null;
-  onSelectTable: (node: TreeNode) => void;
+  onSelectNode: (node: TreeNode) => void;
 }
 
 const LAYER_COLORS: Record<string, string> = {
@@ -31,6 +31,11 @@ function getNodeIcon(type: NodeType, name: string, expanded: boolean) {
       const key = name.toLowerCase();
       const color = LAYER_COLORS[key] ?? "text-primary";
       return <Layers size={14} className={`${cls} ${color}`} />;
+    }
+    case "unavailable-layer": {
+      const key = name.toLowerCase();
+      const color = LAYER_COLORS[key] ?? "text-sidebar-foreground/40";
+      return <Layers size={14} className={`${cls} ${color} opacity-50`} />;
     }
     case "main-database":
     case "sub-database":
@@ -56,24 +61,27 @@ interface TreeNodeRowProps {
   selectedId: string | null;
   expandedIds: Set<string>;
   onToggle: (id: string) => void;
-  onSelectTable: (node: TreeNode) => void;
+  onSelectNode: (node: TreeNode) => void;
 }
 
-function TreeNodeRow({ node, depth, selectedId, expandedIds, onToggle, onSelectTable }: TreeNodeRowProps) {
+function TreeNodeRow({ node, depth, selectedId, expandedIds, onToggle, onSelectNode }: TreeNodeRowProps) {
   const isExpanded = expandedIds.has(node.id);
   const isSelected = node.id === selectedId;
   const hasChildren = node.children && node.children.length > 0;
   const isTable = node.type === "table";
+  const isUnavailableLayer = node.type === "unavailable-layer";
 
   const handleClick = () => {
-    if (isTable) {
-      onSelectTable(node);
+    if (isTable || isUnavailableLayer) {
+      onSelectNode(node);
     } else if (hasChildren) {
       onToggle(node.id);
     }
   };
 
-  const layerKey = node.type === "layer" ? node.name.toLowerCase() : "";
+  const layerKey = (node.type === "layer" || node.type === "unavailable-layer")
+    ? node.name.toLowerCase()
+    : "";
   const layerBadgeClass = LAYER_BADGES[layerKey] ?? "";
 
   return (
@@ -85,13 +93,15 @@ function TreeNodeRow({ node, depth, selectedId, expandedIds, onToggle, onSelectT
           group flex items-center gap-1.5 py-1 pr-3 rounded-md cursor-pointer select-none transition-colors duration-100
           ${isSelected
             ? "bg-primary/15 text-primary font-medium"
-            : isTable
-              ? "hover:bg-sidebar-accent/60 text-sidebar-foreground/90"
-              : "hover:bg-sidebar-accent/40 text-sidebar-foreground"
+            : isUnavailableLayer
+              ? "hover:bg-sidebar-accent/30 text-sidebar-foreground/50"
+              : isTable
+                ? "hover:bg-sidebar-accent/60 text-sidebar-foreground/90"
+                : "hover:bg-sidebar-accent/40 text-sidebar-foreground"
           }
         `}
         style={{ paddingLeft: `calc(${getIndentPadding(depth)} + 6px)` }}
-        role={isTable ? "button" : "treeitem"}
+        role={isTable || isUnavailableLayer ? "button" : "treeitem"}
         aria-expanded={hasChildren ? isExpanded : undefined}
         aria-selected={isSelected}
       >
@@ -106,14 +116,18 @@ function TreeNodeRow({ node, depth, selectedId, expandedIds, onToggle, onSelectT
 
         {getNodeIcon(node.type, node.name, isExpanded)}
 
-        <span className="truncate text-xs leading-5 flex-1 min-w-0">
+        <span className={`truncate text-xs leading-5 flex-1 min-w-0 ${isUnavailableLayer ? "italic opacity-60" : ""}`}>
           {node.name}
         </span>
 
-        {node.type === "layer" && layerBadgeClass && (
-          <span className={`text-[9px] uppercase font-semibold px-1.5 py-0.5 rounded border ${layerBadgeClass} shrink-0`}>
+        {(node.type === "layer" || node.type === "unavailable-layer") && layerBadgeClass && (
+          <span className={`text-[9px] uppercase font-semibold px-1.5 py-0.5 rounded border ${layerBadgeClass} shrink-0 ${isUnavailableLayer ? "opacity-50" : ""}`}>
             {node.name}
           </span>
+        )}
+
+        {node.type === "unavailable-layer" && (
+          <CloudOff size={11} className="shrink-0 text-sidebar-foreground/30 ml-0.5" />
         )}
 
         {node.type === "schema" && hasChildren && (
@@ -134,7 +148,7 @@ function TreeNodeRow({ node, depth, selectedId, expandedIds, onToggle, onSelectT
               selectedId={selectedId}
               expandedIds={expandedIds}
               onToggle={onToggle}
-              onSelectTable={onSelectTable}
+              onSelectNode={onSelectNode}
             />
           ))}
         </div>
@@ -143,7 +157,7 @@ function TreeNodeRow({ node, depth, selectedId, expandedIds, onToggle, onSelectT
   );
 }
 
-export function TreeView({ root, selectedId, onSelectTable }: TreeViewProps) {
+export function TreeView({ root, selectedId, onSelectNode }: TreeViewProps) {
   const [search, setSearch] = useState("");
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
     // Default: expand root and all layers
@@ -216,7 +230,7 @@ export function TreeView({ root, selectedId, onSelectTable }: TreeViewProps) {
             selectedId={selectedId}
             expandedIds={effectiveExpandedIds}
             onToggle={handleToggle}
-            onSelectTable={onSelectTable}
+            onSelectNode={onSelectNode}
           />
         ) : (
           <div className="px-4 py-6 text-center text-xs text-sidebar-foreground/40">

@@ -20,9 +20,12 @@ const queryClient = new QueryClient();
 
 // Layer configuration — add more layers here without changing UI logic.
 // Each layer maps a label to a public JSON file path.
+// If a layer's JSON file is missing or fails to load, it will appear in the tree
+// as an "unavailable" node rather than breaking the entire app.
 const LAYER_CONFIG: { name: string; label: string; jsonPath: string }[] = [
   { name: "bronze", label: "Bronze", jsonPath: "/database_log.json" },
-  // { name: "silver", label: "Silver", jsonPath: "/silver_database_log.json" },
+  { name: "silver", label: "Silver", jsonPath: "/silver_database_log.json" },
+  // { name: "gold", label: "Gold", jsonPath: "/gold_database_log.json" },
 ];
 
 function useTheme() {
@@ -55,6 +58,7 @@ function AppShell() {
 
   const [selectedNode, setSelectedNode] = useState<TreeNode | null>(null);
   const [selectedMetadata, setSelectedMetadata] = useState<TableMetadata | null>(null);
+  const availableLayers = LAYER_CONFIG.length;
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -66,13 +70,18 @@ function AppShell() {
       const metaData: MetadataLog = await metaRes.json();
       setMetadata(metaData);
 
-      // Load each layer's database log
+      // Load each layer's database log independently — a missing/failed layer
+      // becomes an unavailable-layer node instead of crashing the whole load.
       const layerResults = await Promise.all(
         LAYER_CONFIG.map(async (layer) => {
-          const res = await fetch(layer.jsonPath);
-          if (!res.ok) throw new Error(`Failed to load ${layer.jsonPath}`);
-          const data: RawNode = await res.json();
-          return { name: layer.name, label: layer.label, databaseLog: data };
+          try {
+            const res = await fetch(layer.jsonPath);
+            if (!res.ok) return { name: layer.name, label: layer.label, databaseLog: null };
+            const data: RawNode = await res.json();
+            return { name: layer.name, label: layer.label, databaseLog: data };
+          } catch {
+            return { name: layer.name, label: layer.label, databaseLog: null };
+          }
         })
       );
 
@@ -89,10 +98,11 @@ function AppShell() {
     loadData();
   }, [loadData]);
 
-  const handleSelectTable = useCallback(
+  const handleSelectNode = useCallback(
     (node: TreeNode) => {
       setSelectedNode(node);
-      setSelectedMetadata(resolveMetadata(metadata, node.path));
+      // Only resolve metadata for actual tables; other node types show their own panel state
+      setSelectedMetadata(node.type === "table" ? resolveMetadata(metadata, node.path) : null);
     },
     [metadata]
   );
@@ -125,7 +135,7 @@ function AppShell() {
             <div className="hidden sm:flex items-center gap-3 text-xs text-muted-foreground mr-2">
               <div className="flex items-center gap-1.5">
                 <Layers size={11} />
-                <span>{LAYER_CONFIG.length} layer{LAYER_CONFIG.length !== 1 ? "s" : ""}</span>
+                <span>{availableLayers} layer{availableLayers !== 1 ? "s" : ""}</span>
               </div>
               <div className="w-px h-3 bg-border" />
               <div className="flex items-center gap-1.5">
@@ -181,7 +191,7 @@ function AppShell() {
             <TreeView
               root={tree}
               selectedId={selectedNode?.id ?? null}
-              onSelectTable={handleSelectTable}
+              onSelectNode={handleSelectNode}
             />
           ) : null}
         </aside>

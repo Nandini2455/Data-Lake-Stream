@@ -1,6 +1,6 @@
 import { TreeNode, TableMetadata, nodeTypeLabel } from "@/lib/dataAdapter";
 import { Badge } from "@/components/ui/badge";
-import { Table2, Calendar, Tag, Users, MapPin, Clock, Cpu, Hash, Info, FileText } from "lucide-react";
+import { Table2, Calendar, Tag, Users, MapPin, Clock, Cpu, Hash, Info, FileText, CloudOff, Layers } from "lucide-react";
 
 interface DetailsPanelProps {
   selectedNode: TreeNode | null;
@@ -95,8 +95,53 @@ function PathBreadcrumb({ segments }: { segments: string[] }) {
   );
 }
 
+/** Details panel shown when a layer with no data is clicked */
+function UnavailableLayerPanel({ node }: { node: TreeNode }) {
+  const LAYER_COLORS: Record<string, string> = {
+    bronze: "text-amber-500 dark:text-amber-400",
+    silver: "text-slate-400 dark:text-slate-300",
+    gold: "text-yellow-500 dark:text-yellow-400",
+  };
+  const layerColor = LAYER_COLORS[node.name.toLowerCase()] ?? "text-muted-foreground";
+
+  return (
+    <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-10">
+      <div className="relative">
+        <div className="w-14 h-14 rounded-2xl bg-muted flex items-center justify-center">
+          <Layers size={26} className={layerColor} />
+        </div>
+        <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-background border border-border flex items-center justify-center">
+          <CloudOff size={12} className="text-muted-foreground" />
+        </div>
+      </div>
+
+      <div>
+        <h3 className="font-semibold text-foreground text-base">
+          {node.name} layer data not available yet
+        </h3>
+        <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed max-w-sm">
+          No schema data has been loaded for the{" "}
+          <span className="font-medium text-foreground">{node.name}</span> layer.
+          Add a <span className="font-mono text-xs bg-muted px-1.5 py-0.5 rounded">{node.name.toLowerCase()}_database_log.json</span> file
+          to make this layer available.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function DetailsPanel({ selectedNode, metadata }: DetailsPanelProps) {
-  if (!selectedNode || selectedNode.type !== "table") {
+  if (!selectedNode) {
+    return <EmptyState />;
+  }
+
+  // Show the unavailable-layer panel when that node is clicked
+  if (selectedNode.type === "unavailable-layer") {
+    return <UnavailableLayerPanel node={selectedNode} />;
+  }
+
+  // For non-table nodes (root, layer, etc.) still not selected, show empty state
+  if (selectedNode.type !== "table") {
     return <EmptyState />;
   }
 

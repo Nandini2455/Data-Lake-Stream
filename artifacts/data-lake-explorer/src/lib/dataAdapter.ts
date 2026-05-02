@@ -3,7 +3,7 @@
  * Handles loading, transforming, and querying database_log and metadata_log JSON files.
  */
 
-export type NodeType = "root" | "layer" | "main-database" | "sub-database" | "schema" | "table";
+export type NodeType = "root" | "layer" | "unavailable-layer" | "main-database" | "sub-database" | "schema" | "table";
 
 export interface TreeNode {
   id: string;
@@ -106,16 +106,35 @@ export function buildLayerNode(
 }
 
 /**
+ * Creates a placeholder layer node for a layer whose data file is not yet available.
+ * The node is selectable so the details panel can show an informative message.
+ */
+export function buildUnavailableLayerNode(layerName: string, layerLabel: string): TreeNode {
+  return {
+    id: layerName,
+    name: layerLabel,
+    type: "unavailable-layer",
+    path: [layerName],
+    children: undefined,
+  };
+}
+
+/**
  * Builds the full Data Lake tree from one or more layer configs.
  * Root → Layers → Databases → Sub-databases → Schemas → Tables
+ * Layers with no data (databaseLog: null) become unavailable-layer placeholder nodes.
  */
-export function buildDataLakeTree(layers: { name: string; label: string; databaseLog: RawNode }[]): TreeNode {
+export function buildDataLakeTree(layers: { name: string; label: string; databaseLog: RawNode | null }[]): TreeNode {
   return {
     id: "data-lake",
     name: "Data Lake",
     type: "root",
     path: [],
-    children: layers.map((l) => buildLayerNode(l.name, l.label, l.databaseLog)),
+    children: layers.map((l) =>
+      l.databaseLog
+        ? buildLayerNode(l.name, l.label, l.databaseLog)
+        : buildUnavailableLayerNode(l.name, l.label)
+    ),
   };
 }
 
