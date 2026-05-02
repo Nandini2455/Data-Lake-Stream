@@ -120,10 +120,59 @@ export function buildDataLakeTree(layers: { name: string; label: string; databas
 }
 
 /**
- * Resolves metadata for a table using a three-tier fallback strategy:
- * 1. Exact match:   "mainDb.subDb.schema.table"
- * 2. EndsWith match: keys ending with ".tableName"
- * 3. Partial match: keys that include "tableName"
+ * Scores how well a metadata key matches the given table path.
+ *
+ * Scoring strategy (higher = better match):
+ *  - The final segment of both the key and the path must match (table name) — if not, score is 0.
+ *  - Add +1 for every additional path segment that matches (schema, sub-db, db, etc.),
+ *    comparing right-to-left so proximity to the table name matters most.
+ *  - A full exact match (all segments identical) gets a bonus of +100.
+ *
+ * This handles cases where:
+ *  - Schema names differ between the tree and metadata keys
+ *  - Sub-database names differ
+ *  - Multiple keys share the same table name (picks the one with the most matching context)
+ */
+function scoreMatch(keySegments: string[], pathSegments: string[]): number {
+  if (keySegments.length === 0 || pathSegments.length === 0) return 0;
+
+  // Table name (last segment) must match
+  const keyTable = keySegments[keySegments.length - 1];
+  const pathTable = pathSegments[pathSegments.length - 1];
+  if (keyTable !== pathTable) return 0;
+
+  let score = 1; // table name match
+
+  // Compare remaining segments right-to-left
+  const keyRev = [...keySegments].reverse().slice(1);
+  const pathRev = [...pathSegments].reverse().slice(1);
+  const minLen = Math.min(keyRev.length, pathRev.length);
+
+  for (let i = 0; i < minLen; i++) {
+    if (keyRev[i] === pathRev[i]) score++;
+    else break; // stop at first mismatch going outward
+  }
+
+  // Full exact match bonus
+  if (
+    keySegments.length === pathSegments.length &&
+    keySegments.every((s, i) => s === pathSegments[i])
+  ) {
+    score += 100;
+  }
+
+  return score;
+}
+
+/**
+ * Resolves metadata for a table using a scored best-match strategy:
+ *
+ * 1. Normalizes the table path (strips layer prefix, lowercases).
+ * 2. Scores every metadata key against the path segments.
+ * 3. Returns the entry with the highest score (minimum score of 1 = table name match required).
+ *
+ * Handles mismatches in schema/sub-database names by picking the closest match.
+ * Returns null only if no key shares the same table name.
  */
 export function resolveMetadata(
   metadata: MetadataLog,
@@ -131,31 +180,29 @@ export function resolveMetadata(
 ): TableMetadata | null {
   if (!metadata || path.length < 2) return null;
 
-  const tableName = path[path.length - 1];
   const keys = Object.keys(metadata);
+  if (keys.length === 0) return null;
 
-  // Build candidates from path segments (skip the layer prefix at index 0)
-  const pathWithoutLayer = path.slice(1);
-  const exactKey = pathWithoutLayer.join(".");
+  // Strip the layer prefix (index 0) and normalize to lowercase
+  const pathSegments = path.slice(1).map((s) => s.toLowerCase());
 
-  // 1. Exact match
-  if (metadata[exactKey]) return metadata[exactKey];
+  let bestKey: string | null = null;
+  let bestScore = 0;
 
-  // 2. Try all sub-paths (e.g., db.subdb.schema.table, subdb.schema.table, schema.table)
-  for (let start = 1; start < pathWithoutLayer.length; start++) {
-    const candidate = pathWithoutLayer.slice(start).join(".");
-    if (metadata[candidate]) return metadata[candidate];
+  for (const key of keys) {
+    // Normalize key: replace slashes and spaces with dots, lowercase
+    const normalizedKey = key.replace(/[/\s]+/g, ".").toLowerCase();
+    const keySegments = normalizedKey.split(".");
+
+    const score = scoreMatch(keySegments, pathSegments);
+    if (score > bestScore) {
+      bestScore = score;
+      bestKey = key;
+    }
   }
 
-  // 3. EndsWith: key ends with ".tableName"
-  const endsWith = keys.find((k) => k.endsWith(`.${tableName}`));
-  if (endsWith) return metadata[endsWith];
-
-  // 4. Partial match: key includes tableName anywhere
-  const partial = keys.find((k) => k.includes(tableName));
-  if (partial) return metadata[partial];
-
-  return null;
+  // Only return a match if at least the table name matched (score >= 1)
+  return bestScore >= 1 && bestKey ? metadata[bestKey] : null;
 }
 
 /**

@@ -68,14 +68,40 @@ function formatDate(dateStr?: string): string {
   }
 }
 
+/** Renders the full path as breadcrumb-style segments separated by → arrows */
+function PathBreadcrumb({ segments }: { segments: string[] }) {
+  return (
+    <div
+      data-testid="text-table-path"
+      className="flex flex-wrap items-center gap-0.5 mt-1"
+    >
+      {segments.map((seg, i) => (
+        <span key={i} className="flex items-center gap-0.5">
+          {i > 0 && (
+            <span className="text-muted-foreground/40 mx-0.5 text-[10px]">→</span>
+          )}
+          <span
+            className={
+              i === segments.length - 1
+                ? "text-xs font-semibold text-foreground font-mono"
+                : "text-xs text-muted-foreground font-mono"
+            }
+          >
+            {seg}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function DetailsPanel({ selectedNode, metadata }: DetailsPanelProps) {
   if (!selectedNode || selectedNode.type !== "table") {
     return <EmptyState />;
   }
 
-  // Build full path display
-  const pathSegments = selectedNode.path.slice(1); // drop layer name
-  const fullPath = pathSegments.join(" › ");
+  // Drop the layer name (index 0) for display — show: db → sub-db → schema → table
+  const pathSegments = selectedNode.path.slice(1);
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -88,16 +114,11 @@ export function DetailsPanel({ selectedNode, metadata }: DetailsPanelProps) {
           <div className="min-w-0 flex-1">
             <h2
               data-testid="text-table-name"
-              className="text-base font-semibold text-foreground truncate"
+              className="text-base font-semibold text-foreground"
             >
               {selectedNode.name}
             </h2>
-            <p
-              data-testid="text-table-path"
-              className="text-xs text-muted-foreground font-mono mt-0.5 truncate"
-            >
-              {fullPath}
-            </p>
+            <PathBreadcrumb segments={pathSegments} />
           </div>
           <Badge variant="outline" className="text-[10px] px-1.5 shrink-0">
             {nodeTypeLabel(selectedNode.type)}
@@ -222,30 +243,61 @@ export function DetailsPanel({ selectedNode, metadata }: DetailsPanelProps) {
             )}
           </div>
         ) : (
-          /* No metadata found */
-          <div className="p-6 space-y-4">
-            <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-lg p-4 text-sm text-amber-700 dark:text-amber-400">
-              <p className="font-medium mb-1">No metadata available</p>
-              <p className="text-xs opacity-80">
-                This table does not have a matching entry in the metadata log.
-                Path searched: <span className="font-mono">{selectedNode.path.slice(1).join(".")}</span>
-              </p>
+          /* No metadata found — clean informational state, not an error */
+          <div className="p-6 space-y-5">
+            {/* Table identity card — always shown */}
+            <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-foreground/60 uppercase tracking-wide">
+                <Info size={12} />
+                Table Details
+              </div>
+              <div className="space-y-2">
+                <div className="flex gap-2.5 items-start">
+                  <span className="text-muted-foreground min-w-[90px] shrink-0 text-xs">Table name</span>
+                  <span className="text-foreground text-xs font-semibold font-mono">{selectedNode.name}</span>
+                </div>
+                <div className="flex gap-2.5 items-start">
+                  <span className="text-muted-foreground min-w-[90px] shrink-0 text-xs">Full path</span>
+                  <div className="flex flex-wrap items-center gap-0.5">
+                    {pathSegments.map((seg, i) => (
+                      <span key={i} className="flex items-center gap-0.5">
+                        {i > 0 && (
+                          <span className="text-muted-foreground/40 mx-0.5 text-[10px]">→</span>
+                        )}
+                        <span className={`text-xs font-mono ${i === pathSegments.length - 1 ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+                          {seg}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                {selectedNode.lastFetched && (
+                  <div className="flex gap-2.5 items-start">
+                    <span className="text-muted-foreground min-w-[90px] shrink-0 text-xs">Last fetched</span>
+                    <span className="text-foreground text-xs">{formatDate(selectedNode.lastFetched)}</span>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="space-y-1.5 pl-1">
-              <div className="text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">Table:</span> {selectedNode.name}
+            {/* Friendly no-metadata message */}
+            <div
+              data-testid="section-no-metadata"
+              className="flex items-start gap-3 rounded-lg border border-border bg-background px-4 py-3.5"
+            >
+              <div className="w-7 h-7 rounded-md bg-muted flex items-center justify-center shrink-0 mt-0.5">
+                <FileText size={14} className="text-muted-foreground" />
               </div>
-              <div className="text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">Path:</span>{" "}
-                <span className="font-mono">{selectedNode.path.slice(1).join(" › ")}</span>
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  Metadata not available for this table
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                  No metadata entry was found in the metadata log for{" "}
+                  <span className="font-mono text-foreground/70">{selectedNode.name}</span>.
+                  Schema details will appear here once the metadata log is updated with this table's information.
+                </p>
               </div>
-              {selectedNode.lastFetched && (
-                <div className="text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">Last fetched:</span>{" "}
-                  {formatDate(selectedNode.lastFetched)}
-                </div>
-              )}
             </div>
           </div>
         )}
